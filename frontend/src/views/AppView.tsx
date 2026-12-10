@@ -2,7 +2,7 @@ import { LicenseExpiryNotice } from '../components/LicenseExpiryNotice'
 import { RestoreSuccessNotice } from '../components/RestoreBackupPanel'
 import { BackupPage } from '../pages/BackupPage'
 import { SecurityPanel } from '../components/SecurityPanel'
-import { PlatformPage, LicenseActivation } from '../pages/PlatformPage'
+import { PlatformPage } from '../pages/PlatformPage'
 import { LoginSecurityFlow } from '../components/LoginSecurityFlow'
 import { SecurityRequestsNotice } from '../components/SecurityRequestsNotice'
 // Muestra el ingreso a Alon y, después de iniciar sesión, las secciones permitidas para cada usuario.
@@ -62,8 +62,7 @@ export function MainApp({
     (item) =>
       permissions.includes(item.id) &&
       (item.id !== 'administracion' || user.rol === 'SUPER') &&
-      (!['negocio', 'usuarios', 'seguridad'].includes(item.id) ||
-        ['DUENO', 'SUPER'].includes(user.rol)),
+      (!['negocio', 'seguridad'].includes(item.id) || ['DUENO', 'SUPER'].includes(user.rol)),
   )
   const initialSection = (
     user.rol === 'SUPER'
@@ -365,10 +364,7 @@ export function MainApp({
           ) : activeSection === 'negocio' ? (
             <BusinessPage brand={brand} />
           ) : activeSection === 'seguridad' ? (
-            <>
-              <SecurityPanel />
-              <LicenseActivation />
-            </>
+            <SecurityPanel />
           ) : activeSection === 'administracion' ? (
             <PlatformPage />
           ) : activeSection === 'backup' ? (
@@ -376,7 +372,13 @@ export function MainApp({
           ) : activeSection === 'usuarios' ? (
             <UsersPage
               canDelegateBackup={permissions.includes('backup')}
-              onOpenSecurity={() => setActiveSection('seguridad')}
+              canDelegateUserAccess={user.rol === 'SUPER'}
+              delegatedPermissions={['DUENO', 'SUPER'].includes(user.rol) ? undefined : permissions}
+              onOpenSecurity={
+                ['DUENO', 'SUPER'].includes(user.rol)
+                  ? () => setActiveSection('seguridad')
+                  : undefined
+              }
             />
           ) : (
             <section className="module-placeholder">
@@ -553,8 +555,8 @@ export function App() {
   const [maintenance, setMaintenance] = useState('')
   /** Consulta y valida el estado de autenticación y configuración inicial; actualiza la sesión o el error de conexión. */
   const loadStatus = useCallback(
-    () =>
-      apiFetch('/api/v1/auth/status')
+    (showLoading = true) =>
+      apiFetch('/api/v1/auth/status', { showLoading })
         .then(async (response) => {
           if (response.status === 503 && response.headers.get('X-Alon-Maintenance')) {
             const notice = (await response.json().catch(() => ({}))) as { error?: string }
@@ -592,7 +594,7 @@ export function App() {
     window.addEventListener('alon:auth-pending', pendingChange)
     window.addEventListener('alon:session-expired', expired)
     const sessionTimer = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') void loadStatus()
+      if (document.visibilityState !== 'hidden') void loadStatus(false)
     }, 60000)
     return () => {
       window.removeEventListener('alon:license-required', refresh)
@@ -656,12 +658,12 @@ export function App() {
       ) : status.license?.active === false ? (
         <main className="auth-shell">
           <section className="auth-card">
-            <h1>Licencia del negocio</h1>
+            <h1>Acceso al negocio</h1>
             <p>
-              La licencia venció o todavía no fue activada. Solicitá a alon que active o renueve la
-              licencia.
+              {status.license.managed && status.license.expiresAt
+                ? 'El período de prueba venció. Contactá a Alon para activar el servicio.'
+                : 'El negocio no está habilitado para operar. Contactá a Alon.'}
             </p>
-            {status.user.rol === 'DUENO' && <LicenseActivation />}
             <button className="select-button" type="button" onClick={() => void logout()}>
               Cerrar sesión
             </button>

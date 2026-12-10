@@ -14,7 +14,10 @@ export function PendingOrdersNotice({ onOpen }: { onOpen: () => void }) {
       current?.abort()
       const controller = new AbortController()
       current = controller
-      void apiFetch('/api/v1/alon/store-orders/pending-count', { signal: controller.signal })
+      void apiFetch('/api/v1/alon/store-orders/pending-count', {
+        signal: controller.signal,
+        showLoading: false,
+      })
         .then(async (response) => {
           if (!response.ok) throw new Error('No se pudo consultar la cantidad de pedidos.')
           const body = (await response.json()) as { count: unknown }

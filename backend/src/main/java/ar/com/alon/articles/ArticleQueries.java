@@ -93,6 +93,16 @@ public class ArticleQueries {
 
     public List<Map<String, Object>> grouped(
             boolean inactive, String category, String query, int page, int size) {
+        return grouped(inactive, category, query, page, size, false);
+    }
+
+    public List<Map<String, Object>> grouped(
+            boolean inactive,
+            String category,
+            String query,
+            int page,
+            int size,
+            boolean outOfStock) {
         if (category.length() > 90
                 || query.length() > 160
                 || page < 0
@@ -104,7 +114,9 @@ public class ArticleQueries {
                         + ApparelGroups.keySql("a")
                         + " AS product_key FROM articulos a JOIN rubros r ON r.id=a.rubro_id AND r.comercio_id=a.comercio_id WHERE a.comercio_id=? AND a.estado=?)";
         String matching =
-                ", matched AS (SELECT product_key,MIN(id) id,SUM(stock) stock_total,COUNT(*) variant_count FROM products GROUP BY product_key HAVING (?='' OR MAX(LOCATE(?,CONCAT(codigo,' ',nombre,' ',modelo,' ',marca,' ',talle,' ',color,' ',rubro))>0)>0) AND (?='' OR MAX(rubro=?)>0)) ";
+                ", matched AS (SELECT product_key,MIN(id) id,SUM(stock) stock_total,COUNT(*) variant_count FROM products GROUP BY product_key HAVING (?='' OR MAX(LOCATE(?,CONCAT(codigo,' ',nombre,' ',modelo,' ',marca,' ',talle,' ',color,' ',rubro))>0)>0) AND (?='' OR MAX(rubro=?)>0)"
+                        + (outOfStock ? " AND SUM(stock)<=0" : "")
+                        + ") ";
         pages.publishTotal(
                 base + matching + "SELECT id FROM matched",
                 identity.storeId(),

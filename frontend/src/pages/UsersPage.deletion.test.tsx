@@ -56,3 +56,20 @@ test('deactivates a user with movements without requesting deletion', async () =
   )
   expect(request.mock.calls.some(([, options]) => options.method === 'DELETE')).toBe(false)
 })
+
+test('superuser can grant Usuarios y accesos to an existing vendor', async () => {
+  render(<UsersPage canDelegateUserAccess />)
+  const row = screen.getByText('Nuevo').closest('.user-access-row') as HTMLElement
+  fireEvent.click(within(row).getByRole('button', { name: 'Editar' }))
+  const save = screen.getByRole('button', { name: 'Guardar cambios' })
+  const form = within(save.closest('form')!)
+  fireEvent.click(form.getByRole('checkbox', { name: 'Usuarios y accesos' }))
+  fireEvent.click(save)
+  await screen.findByText('Usuario actualizado.')
+  const [path, options] = request.mock.calls[0]
+  expect(path).toBe('/api/v1/auth/users/2')
+  expect(JSON.parse(options.body)).toMatchObject({
+    role: 'VENDEDOR',
+    permissions: ['ventas', 'clientes', 'caja', 'usuarios'],
+  })
+})

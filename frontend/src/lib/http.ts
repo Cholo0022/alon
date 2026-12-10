@@ -30,12 +30,12 @@ async function ensureCsrf() {
 /** Centraliza solicitudes con sesión, CSRF, seguimiento de actividad y claves de operación para reintentos sin duplicar escrituras. */
 export async function apiFetch(
   url: string,
-  options: RequestInit & { retry?: boolean } = {},
+  options: RequestInit & { retry?: boolean; handledErrorCode?: string; showLoading?: boolean } = {},
 ): Promise<Response> {
-  const { retry = true, ...requestOptions } = options
+  const { retry = true, handledErrorCode, showLoading = true, ...requestOptions } = options
   const method = (options.method ?? 'GET').toUpperCase()
   const mutation = !['GET', 'HEAD', 'OPTIONS'].includes(method)
-  activity(1)
+  if (showLoading) activity(1)
   try {
     if (mutation) await ensureCsrf()
     const headers = new Headers(options.headers)
@@ -79,7 +79,9 @@ export async function apiFetch(
       const body = (await response
         .clone()
         .json()
-        .catch(() => ({}))) as { error?: string }
+        .catch(() => ({}))) as { error?: string; code?: string }
+      if (response.status === 409 && handledErrorCode && body.code === handledErrorCode)
+        return response
       if (body.error?.startsWith('La licencia del negocio venció'))
         window.dispatchEvent(new Event('alon:license-required'))
       window.dispatchEvent(
@@ -99,6 +101,6 @@ export async function apiFetch(
     }
     throw error
   } finally {
-    activity(-1)
+    if (showLoading) activity(-1)
   }
 }

@@ -295,21 +295,17 @@ public class UserService {
                 input.role() == null ? "PERSONALIZADO" : input.role().toUpperCase(Locale.ROOT);
         if (!Set.of("DUENO", "VENDEDOR", "PERSONALIZADO").contains(role))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rol inválido.");
-        Set<String> customPermissions =
-                ALL_PERMISSIONS.stream()
-                        .filter(permission -> !"usuarios".equals(permission))
-                        .collect(Collectors.toSet());
         Set<String> permissions =
                 "DUENO".equals(role)
                         ? (input.permissions() == null
                                 ? ALL_PERMISSIONS
                                 : Set.copyOf(input.permissions()))
                         : "VENDEDOR".equals(role)
-                                ? VENDOR_PERMISSIONS
+                                ? vendorPermissions(input.permissions())
                                 : (input.permissions() == null
                                         ? Set.of()
                                         : input.permissions().stream()
-                                                .filter(customPermissions::contains)
+                                                .filter(ALL_PERMISSIONS::contains)
                                                 .collect(Collectors.toUnmodifiableSet()));
         if (permissions.stream()
                 .noneMatch(permission -> !Set.of("descuentos", "costos").contains(permission)))
@@ -363,19 +359,20 @@ public class UserService {
                                 ? ALL_PERMISSIONS
                                 : Set.copyOf(input.permissions()))
                         : "VENDEDOR".equals(role)
-                                ? VENDOR_PERMISSIONS
+                                ? vendorPermissions(
+                                        input.permissions() == null
+                                                ? java.util.Arrays.asList(
+                                                        String.valueOf(existing.get("permisos"))
+                                                                .split(","))
+                                                : input.permissions())
                                 : (input.permissions() == null
                                         ? java.util.Arrays.stream(
                                                         String.valueOf(existing.get("permisos"))
                                                                 .split(","))
                                                 .filter(ALL_PERMISSIONS::contains)
-                                                .filter(p -> !"usuarios".equals(p))
                                                 .collect(Collectors.toSet())
                                         : input.permissions().stream()
-                                                .filter(
-                                                        p ->
-                                                                ALL_PERMISSIONS.contains(p)
-                                                                        && !"usuarios".equals(p))
+                                                .filter(ALL_PERMISSIONS::contains)
                                                 .collect(Collectors.toUnmodifiableSet()));
         if (permissions.stream()
                 .noneMatch(permission -> !Set.of("descuentos", "costos").contains(permission)))
@@ -506,9 +503,31 @@ public class UserService {
         if ("DUENO".equals(role) || target != null && "DUENO".equals(target.get("rol")))
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN, "Solo el superusuario puede administrar gerentes.");
+        var targetPermissions =
+                target == null
+                        ? Set.<String>of()
+                        : java.util.Arrays.stream(String.valueOf(target.get("permisos")).split(","))
+                                .filter(ALL_PERMISSIONS::contains)
+                                .collect(Collectors.toSet());
+        if (permissions.contains("usuarios") || targetPermissions.contains("usuarios"))
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Solo el superusuario puede otorgar este acceso o administrar a quienes lo tienen.");
+        if (!"DUENO".equals(identity.user().get("rol"))
+                && targetPermissions.stream().anyMatch(permission -> !identity.permits(permission)))
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "No podés administrar usuarios con accesos superiores a los tuyos.");
         if (permissions.stream().anyMatch(permission -> !identity.permits(permission)))
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN, "No podés otorgar accesos que no tenés habilitados.");
+    }
+
+    private Set<String> vendorPermissions(List<String> requested) {
+        if (requested == null || !requested.contains("usuarios")) return VENDOR_PERMISSIONS;
+        var permissions = new java.util.HashSet<>(VENDOR_PERMISSIONS);
+        permissions.add("usuarios");
+        return permissions;
     }
 
     /** Rechaza permisos desconocidos o nulos dentro de la lista enviada por el formulario. */

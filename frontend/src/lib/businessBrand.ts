@@ -84,7 +84,7 @@ export function useBusinessBrand(shop = false) {
       try {
         const result = shop
           ? await shopRequest<BusinessBrand>('/business')
-          : await apiFetch('/api/v1/business').then(async (response) => {
+          : await apiFetch('/api/v1/business', { showLoading: false }).then(async (response) => {
               if (!response.ok) throw new Error('No se pudo cargar el negocio.')
               return response.json() as Promise<BusinessBrand>
             })

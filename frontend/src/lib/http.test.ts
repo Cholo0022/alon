@@ -2,6 +2,29 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 beforeEach(() => vi.resetModules())
 
+it('keeps background requests out of the loading indicator and still reports errors', async () => {
+  const activity = vi.fn()
+  const error = vi.fn()
+  window.addEventListener('alon:activity', activity)
+  window.addEventListener('alon:api-error', error)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ error: 'Consulta fallida' }, { status: 503 })),
+  )
+  try {
+    const { apiFetch } = await import('./http')
+    await apiFetch('/api/v1/alon/store-orders/pending-count', { showLoading: false })
+    expect(activity).not.toHaveBeenCalled()
+    expect(error).toHaveBeenCalledOnce()
+
+    await apiFetch('/api/v1/alon/store-orders')
+    expect(activity.mock.calls.map(([event]) => event.detail)).toEqual([1, 0])
+  } finally {
+    window.removeEventListener('alon:activity', activity)
+    window.removeEventListener('alon:api-error', error)
+  }
+})
+
 it('never automatically resends an unprotected user creation after a lost response', async () => {
   const writes = vi.fn(async () => {
     throw new TypeError('response lost after commit')

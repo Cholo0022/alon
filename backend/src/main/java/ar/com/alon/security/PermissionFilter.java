@@ -104,10 +104,7 @@ public class PermissionFilter extends OncePerRequestFilter {
             return;
         }
         if (!Boolean.TRUE.equals(security.license(current).get("active"))) {
-            reject(
-                    res,
-                    403,
-                    "La licencia del negocio venció. Solicitá al superusuario que active la renovación.");
+            reject(res, 403, "El negocio no está habilitado para operar. Contactá a Alon.");
             return;
         }
         if ("/api/v1/business".equals(path) && "GET".equals(req.getMethod())) {
@@ -119,7 +116,7 @@ public class PermissionFilter extends OncePerRequestFilter {
             return;
         }
         String required = permissionFor(path);
-        if (("usuarios".equals(required) || "negocio".equals(required)) && !"DUENO".equals(role)) {
+        if ("negocio".equals(required) && !"DUENO".equals(role)) {
             reject(res, 403, "Solo el gerente puede administrar esta sección.");
             return;
         }
@@ -177,7 +174,6 @@ public class PermissionFilter extends OncePerRequestFilter {
         if (path.equals("/api/v1/backups") || path.startsWith("/api/v1/backups/")) return "backup";
         if (path.equals("/api/v1/operations/business")) return "negocio";
         if (path.startsWith("/api/v1/auth/users")) return "usuarios";
-        if (path.startsWith("/api/v1/auth/")) return "usuarios";
         if (path.startsWith("/api/v1/operations/cash")
                 || path.startsWith("/api/v1/alon/cash/")
                 || path.startsWith("/api/v1/alon/reports/cash")) return "caja";

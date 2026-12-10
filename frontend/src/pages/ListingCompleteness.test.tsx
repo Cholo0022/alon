@@ -110,3 +110,53 @@ it('finds a category outside the initial page and counts grouped products on the
     ).toBe(true),
   )
 })
+
+it('requests the full out-of-stock list from the first page when the filter is enabled', async () => {
+  vi.mocked(apiFetch).mockImplementation(async (url) => {
+    if (!url.includes('/grouped')) return response([], 0)
+    const params = new URL(url, 'http://localhost').searchParams
+    if (params.get('outOfStock') === 'true') {
+      expect(params.get('page')).toBe('0')
+      return response([{ id: 150, nombre: 'Buzo agotado', stock_total: 0 }], 1)
+    }
+    return response([], 150)
+  })
+  render(<ArticleList />)
+  await screen.findByText('150 productos')
+  const pagination = screen.getByRole('navigation', { name: 'Páginas de artículos' })
+  fireEvent.click(within(pagination).getByRole('button', { name: 'Siguiente' }))
+  await waitFor(() =>
+    expect(vi.mocked(apiFetch).mock.calls.some(([url]) => url.includes('page=1'))).toBe(true),
+  )
+  const filter = screen.getByRole('button', { name: 'Solo sin stock' })
+  fireEvent.click(filter)
+  expect(await screen.findByText('Buzo agotado')).toBeTruthy()
+  expect(filter.getAttribute('aria-pressed')).toBe('true')
+})
+
+it.each([false, true])('reactivates an inactive item (with sizes: %s)', async (grouped) => {
+  const article = { id: 41, nombre: 'Artículo de prueba', estado: 'INACTIVO' }
+  const variant = { ...article, id: 42, talle: 'M', color: 'Azul' }
+  const articleId = grouped ? variant.id : article.id
+  const endpoint = `/api/v1/operations/articles/${articleId}/activate`
+  let activated = false
+  vi.mocked(apiFetch).mockImplementation(async (url) => {
+    if (url === endpoint) {
+      activated = true
+      return Response.json({ estado: 'ACTIVO' })
+    }
+    if (url === '/api/v1/alon/articles/41/group')
+      return Response.json({ product: article, variants: [variant], token: 'test' })
+    if (url.includes('/grouped') && url.includes('inactive=true') && !activated)
+      return response([grouped ? { ...article, variants: [variant] } : article], 1)
+    return response([], 0)
+  })
+  render(<ArticleList />)
+  fireEvent.click(screen.getByRole('button', { name: 'Ver desactivados' }))
+  await screen.findByText(article.nombre)
+  if (grouped) fireEvent.click(screen.getByRole('button', { name: 'Ver talles' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Activar' }))
+  expect(apiFetch).toHaveBeenCalledWith(endpoint, { method: 'POST' })
+  expect(await screen.findByText(/Artículo activado/)).toBeTruthy()
+  await waitFor(() => expect(screen.queryByText(article.nombre)).toBeNull())
+})

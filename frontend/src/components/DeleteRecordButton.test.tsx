@@ -60,3 +60,43 @@ it('explains linked records and keeps the dialog when deletion is rejected', asy
   )
   expect(screen.getByRole('dialog')).toBeTruthy()
 })
+
+it('offers to deactivate a linked article and waits for a separate confirmation', async () => {
+  const request = vi.mocked(apiFetch)
+  request
+    .mockResolvedValueOnce(Response.json({ code: 'ARTICLE_HAS_LINKS' }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ estado: 'INACTIVO' }))
+  const user = userEvent.setup()
+  const saved = vi.fn()
+  const endpoint = '/api/v1/operations/articles/4'
+  render(
+    <DeleteRecordButton endpoint={endpoint} name="Artículo" offerDeactivation onDeleted={saved} />,
+  )
+  await user.click(screen.getByRole('button', { name: 'Eliminar' }))
+  await user.click(screen.getByRole('button', { name: 'Sí, eliminar definitivamente' }))
+  const deactivate = await screen.findByRole('button', { name: 'Desactivar artículo' })
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancelar' }))
+  expect(request).toHaveBeenCalledTimes(1)
+  await user.click(deactivate)
+  expect(request).toHaveBeenLastCalledWith(endpoint + '/deactivate', { method: 'POST' })
+  expect(saved).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('keeps the delete action for unrelated conflicts', async () => {
+  vi.mocked(apiFetch).mockResolvedValue(
+    Response.json({ error: 'Volvé a intentar.' }, { status: 409 }),
+  )
+  const user = userEvent.setup()
+  render(
+    <DeleteRecordButton
+      endpoint="/api/v1/operations/articles/4"
+      name="Artículo"
+      offerDeactivation
+    />,
+  )
+  await user.click(screen.getByRole('button', { name: 'Eliminar' }))
+  await user.click(screen.getByRole('button', { name: 'Sí, eliminar definitivamente' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Volvé a intentar.')
+  expect(screen.queryByRole('button', { name: 'Desactivar artículo' })).toBeNull()
+})

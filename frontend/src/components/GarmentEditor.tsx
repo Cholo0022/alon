@@ -10,6 +10,7 @@ import {
 } from '../lib/articlePhotos'
 import { ArticlePhotosField } from './ArticlePhotosField'
 import { DeleteRecordButton } from './DeleteRecordButton'
+import { ActivateArticleButton } from './ActivateArticleButton'
 import { clearApparelVariantValidation, showFieldErrors, validateForm } from '../lib/formValidation'
 import { preventImplicitArticleSubmit } from '../lib/articleKeyboard'
 import './article-picker.css'
@@ -22,11 +23,13 @@ export function GarmentEditor({
   canEdit,
   onBack,
   onSaved,
+  onActivated,
 }: {
   articleId: number
   canEdit: boolean
   onBack: () => void
   onSaved: () => void
+  onActivated?: () => void
 }) {
   const [data, setData] = useState<Snapshot | null>(null),
     [error, setError] = useState(''),
@@ -55,6 +58,7 @@ export function GarmentEditor({
       canEdit={canEdit}
       onBack={onBack}
       onSaved={onSaved}
+      onActivated={onActivated}
       onReload={() => {
         if (
           !window.confirm(
@@ -81,12 +85,14 @@ function GarmentEditorForm({
   canEdit,
   onBack,
   onSaved,
+  onActivated,
   onReload,
 }: {
   data: Snapshot
   canEdit: boolean
   onBack: () => void
   onSaved: () => void
+  onActivated?: () => void
   onReload: () => void
 }) {
   const panel = useRef<HTMLElement>(null)
@@ -584,9 +590,24 @@ function GarmentEditorForm({
           </button>
         )}
       </form>
+      {onActivated && (
+        <section className="garment-maintenance">
+          <h3>Reactivar talles y colores</h3>
+          {variants
+            .filter((row) => row.estado === 'INACTIVO')
+            .map((row) => (
+              <div className="row-actions" key={textValue(row.id)}>
+                <span>
+                  {[row.talle, row.color, row.codigo].map(textValue).filter(Boolean).join(' · ')}
+                </span>
+                <ActivateArticleButton articleId={Number(row.id)} onActivated={onActivated} />
+              </div>
+            ))}
+        </section>
+      )}
       {canEdit && !busy && (
         <details className="garment-maintenance">
-          <summary>Eliminar un talle sin operaciones vinculadas</summary>
+          <summary>Eliminar o desactivar un talle</summary>
           {variants.map((row) => (
             <div className="row-actions" key={textValue(row.id)}>
               <span>
@@ -595,6 +616,7 @@ function GarmentEditorForm({
               <DeleteRecordButton
                 endpoint={`/api/v1/operations/articles/${Number(row.id)}`}
                 name={textValue(row.nombre)}
+                offerDeactivation={row.estado === 'ACTIVO'}
                 onDeleted={onSaved}
               />
             </div>

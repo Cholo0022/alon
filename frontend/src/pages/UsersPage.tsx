@@ -10,9 +10,13 @@ import { ApiTable } from '../components/ApiTable'
 /** Permite administrar usuarios, roles, permisos y estados de acceso del comercio. */
 export function UsersPage({
   canDelegateBackup = false,
+  canDelegateUserAccess = false,
+  delegatedPermissions,
   onOpenSecurity,
 }: {
   canDelegateBackup?: boolean
+  canDelegateUserAccess?: boolean
+  delegatedPermissions?: string[]
   onOpenSecurity?: () => void
 }) {
   const users = useApiRows('/api/v1/auth/users')
@@ -52,23 +56,29 @@ export function UsersPage({
     }
   }
   const [busy, setBusy] = useState(false)
-  const [role, setRole] = useState('VENDEDOR')
-  const [permissions, setPermissions] = useState<string[]>(['ventas', 'clientes', 'caja'])
+  const vendorPermissions = ['ventas', 'clientes', 'caja']
+  const canCreateVendor =
+    !delegatedPermissions || vendorPermissions.every((id) => delegatedPermissions.includes(id))
+  const [role, setRole] = useState(canCreateVendor ? 'VENDEDOR' : 'PERSONALIZADO')
+  const [permissions, setPermissions] = useState<string[]>(canCreateVendor ? vendorPermissions : [])
   const [editing, setEditing] = useState<ApiRow | null>(null)
   const [editRole, setEditRole] = useState('VENDEDOR')
   const [editPermissions, setEditPermissions] = useState<string[]>(['ventas', 'clientes', 'caja'])
   const accessOptions = [
     ...navigation.filter(
       (item) =>
-        !['usuarios', 'negocio', 'seguridad', 'administracion'].includes(item.id) &&
+        !['negocio', 'seguridad', 'administracion'].includes(item.id) &&
+        (item.id !== 'usuarios' || canDelegateUserAccess) &&
         (item.id !== 'backup' || canDelegateBackup),
     ),
     { id: 'descuentos', label: 'Autorizar descuentos' },
     { id: 'costos', label: 'Ver y modificar costos' },
-  ].map(({ id, label }) => ({
-    id,
-    label: id === 'contabilidad' ? 'Contabilidad (incluye costos e impuestos)' : label,
-  }))
+  ]
+    .filter(({ id }) => !delegatedPermissions || delegatedPermissions.includes(id))
+    .map(({ id, label }) => ({
+      id,
+      label: id === 'contabilidad' ? 'Contabilidad (incluye costos e impuestos)' : label,
+    }))
   /** Envía el alta del usuario con su rol y permisos y limpia el formulario cuando el servidor lo crea. */
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -94,7 +104,7 @@ export function UsersPage({
       window.dispatchEvent(new Event('alon:refresh'))
       setMessage(
         body.browserAllowed
-          ? 'Usuario creado. Acceso permitido desde este navegador y esta IP. Si cambia de navegador o IP, necesitará permiso en Seguridad.'
+          ? 'Usuario creado. Acceso permitido desde este navegador. Si usa otro navegador, necesitará permiso en Seguridad.'
           : 'Usuario creado correctamente.',
       )
     } catch (error) {
@@ -138,7 +148,12 @@ export function UsersPage({
       currentRole === 'DUENO'
         ? accessOptions.map((option) => option.id)
         : currentRole === 'VENDEDOR'
-          ? ['ventas', 'clientes', 'caja']
+          ? [
+              ...vendorPermissions,
+              ...textValue(user.permisos)
+                .split(',')
+                .filter((id) => id === 'usuarios'),
+            ]
           : textValue(user.permisos).split(',').filter(Boolean),
     )
   }
@@ -214,8 +229,8 @@ export function UsersPage({
           </div>
         </div>
         <p>
-          El usuario podrá ingresar directamente desde el navegador y la IP donde lo creás. Desde
-          otro navegador o una IP diferente, el gerente deberá permitir su solicitud en Seguridad.
+          El usuario podrá ingresar directamente desde el navegador donde lo creás. Desde otro
+          navegador, el gerente deberá permitir su solicitud en Seguridad.
         </p>
         {onOpenSecurity && (
           <button className="select-button" type="button" onClick={onOpenSecurity}>
@@ -254,30 +269,31 @@ export function UsersPage({
                 )
               }}
             >
-              <option value="VENDEDOR">Vendedor</option>
-
+              {canCreateVendor && <option value="VENDEDOR">Vendedor</option>}
               <option value="PERSONALIZADO">Accesos personalizados</option>
             </select>
           </label>
-          {role !== 'VENDEDOR' && role !== 'DUENO' && (
+          {(role === 'PERSONALIZADO' || (role === 'VENDEDOR' && canDelegateUserAccess)) && (
             <fieldset className="permission-choices">
               <legend>Secciones permitidas</legend>
-              {accessOptions.map(({ id, label }) => (
-                <label key={id}>
-                  <input
-                    type="checkbox"
-                    checked={permissions.includes(id)}
-                    onChange={(event) =>
-                      setPermissions((current) =>
-                        event.target.checked
-                          ? [...current, id]
-                          : current.filter((permission) => permission !== id),
-                      )
-                    }
-                  />
-                  {label}
-                </label>
-              ))}
+              {accessOptions
+                .filter(({ id }) => role !== 'VENDEDOR' || id === 'usuarios')
+                .map(({ id, label }) => (
+                  <label key={id}>
+                    <input
+                      type="checkbox"
+                      checked={permissions.includes(id)}
+                      onChange={(event) =>
+                        setPermissions((current) =>
+                          event.target.checked
+                            ? [...current, id]
+                            : current.filter((permission) => permission !== id),
+                        )
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
             </fieldset>
           )}
           <div className="entry-actions">
@@ -356,30 +372,32 @@ export function UsersPage({
                   )
                 }}
               >
-                <option value="VENDEDOR">Vendedor</option>
-
+                {canCreateVendor && <option value="VENDEDOR">Vendedor</option>}
                 <option value="PERSONALIZADO">Accesos personalizados</option>
               </select>
             </label>
-            {editRole !== 'VENDEDOR' && editRole !== 'DUENO' && (
+            {(editRole === 'PERSONALIZADO' ||
+              (editRole === 'VENDEDOR' && canDelegateUserAccess)) && (
               <fieldset className="permission-choices">
                 <legend>Secciones permitidas</legend>
-                {accessOptions.map(({ id, label }) => (
-                  <label key={id}>
-                    <input
-                      type="checkbox"
-                      checked={editPermissions.includes(id)}
-                      onChange={(event) =>
-                        setEditPermissions((current) =>
-                          event.target.checked
-                            ? [...current, id]
-                            : current.filter((permission) => permission !== id),
-                        )
-                      }
-                    />
-                    {label}
-                  </label>
-                ))}
+                {accessOptions
+                  .filter(({ id }) => editRole !== 'VENDEDOR' || id === 'usuarios')
+                  .map(({ id, label }) => (
+                    <label key={id}>
+                      <input
+                        type="checkbox"
+                        checked={editPermissions.includes(id)}
+                        onChange={(event) =>
+                          setEditPermissions((current) =>
+                            event.target.checked
+                              ? [...current, id]
+                              : current.filter((permission) => permission !== id),
+                          )
+                        }
+                      />
+                      {label}
+                    </label>
+                  ))}
               </fieldset>
             )}
             <div className="entry-actions">
@@ -405,57 +423,65 @@ export function UsersPage({
             </p>
           </div>
         </div>
-        {users.map((user) => (
-          <div className="user-access-row" key={String(user.id)}>
-            <span>
-              <strong>{textValue(user.usuario)}</strong>
-              <small>
-                {textValue(user.rol)} ·{' '}
-                {user.activo === true || user.activo === 1 || user.activo === '1'
-                  ? 'Activo'
-                  : 'Desactivado'}
-              </small>
-            </span>
-            <div className="user-row-actions">
-              <button
-                className="select-button"
-                type="button"
-                disabled={busy}
-                onClick={() => startEditing(user)}
-              >
-                Editar
-              </button>
-              <button
-                className="select-button"
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void toggleActive(
-                    user.id,
-                    user.activo === true || user.activo === 1 || user.activo === '1',
-                  ).catch(() => undefined)
-                }
-              >
-                {user.activo === true || user.activo === 1 || user.activo === '1'
-                  ? 'Desactivar'
-                  : 'Activar'}
-              </button>
-              {user.can_delete === true && (
+        {users
+          .filter((user) => {
+            const access = textValue(user.permisos).split(',').filter(Boolean)
+            return (
+              (canDelegateUserAccess || !access.includes('usuarios')) &&
+              (!delegatedPermissions || access.every((id) => delegatedPermissions.includes(id)))
+            )
+          })
+          .map((user) => (
+            <div className="user-access-row" key={String(user.id)}>
+              <span>
+                <strong>{textValue(user.usuario)}</strong>
+                <small>
+                  {textValue(user.rol)} ·{' '}
+                  {user.activo === true || user.activo === 1 || user.activo === '1'
+                    ? 'Activo'
+                    : 'Desactivado'}
+                </small>
+              </span>
+              <div className="user-row-actions">
                 <button
                   className="select-button"
                   type="button"
                   disabled={busy}
-                  onClick={() => setDeleting(user)}
+                  onClick={() => startEditing(user)}
                 >
-                  Dar de baja
+                  Editar
                 </button>
-              )}
-              {user.can_delete === false && (
-                <small>Con movimientos o historial: solo desactivación.</small>
-              )}
+                <button
+                  className="select-button"
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void toggleActive(
+                      user.id,
+                      user.activo === true || user.activo === 1 || user.activo === '1',
+                    ).catch(() => undefined)
+                  }
+                >
+                  {user.activo === true || user.activo === 1 || user.activo === '1'
+                    ? 'Desactivar'
+                    : 'Activar'}
+                </button>
+                {user.can_delete === true && (
+                  <button
+                    className="select-button"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setDeleting(user)}
+                  >
+                    Dar de baja
+                  </button>
+                )}
+                {user.can_delete === false && (
+                  <small>Con movimientos o historial: solo desactivación.</small>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
         <Pagination rows={users} label="usuarios para administrar" />
       </section>
     </>

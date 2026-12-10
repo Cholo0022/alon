@@ -39,7 +39,10 @@ export function SecurityPanel() {
     const controller = new AbortController()
     /** Refresca el panel sin sobrescribir un correo que el gerente está editando. */
     const load = () => {
-      void apiFetch('/api/v1/auth/security/dashboard', { signal: controller.signal })
+      void apiFetch('/api/v1/auth/security/dashboard', {
+        signal: controller.signal,
+        showLoading: false,
+      })
         .then(async (response) => {
           const body = await response.json()
           if (!response.ok) throw new Error(body.error ?? 'No se pudo consultar la seguridad.')

@@ -2237,12 +2237,18 @@ button:disabled {
 }
 
 .api-feedback {
-  position: sticky;
-  top: 0;
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  max-width: min(28rem, calc(100vw - 2rem));
   z-index: 100;
   background: #fff4db;
   color: #493400;
-  padding: 0 1rem;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+}
+.api-feedback p {
+  margin: 0;
 }
 .api-feedback:empty {
   display: none;

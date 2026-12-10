@@ -60,7 +60,7 @@ public class AccessSecurityService {
             Clock clock,
             SecurityNotifications mail,
             @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookie,
-            @Value("${alon.require-ip-approval:true}") boolean requireIp) {
+            @Value("${alon.require-ip-approval:false}") boolean requireIp) {
         this.jdbc = jdbc;
         this.users = users;
         this.identity = identity;
@@ -71,50 +71,12 @@ public class AccessSecurityService {
         this.requireIp = requireIp;
     }
 
-    /** Informa la vigencia del negocio; el superusuario conserva acceso para renovar licencias. */
+    /** El plazo de prueba se toma del estado de la instancia del negocio. */
     public Map<String, Object> license(Map<String, Object> user) {
         if (user.isEmpty()) return Map.of();
-        if (!serviceStateFile.isBlank()) return InstanceTerms.status(serviceStateFile, clock);
-        var row =
-                jdbc.queryForMap(
-                        "SELECT licencia_controlada,licencia_hasta FROM comercios WHERE id=?",
-                        number(user, "comercio_id"));
-        boolean managed = enabled(row.get("licencia_controlada"));
-        Object until = row.get("licencia_hasta");
-        Instant expiry =
-                until == null
-                        ? null
-                        : until instanceof LocalDateTime date
-                                ? date.atZone(clock.getZone()).toInstant()
-                                : instant(until);
-        boolean active =
-                "SUPER".equals(user.get("rol"))
-                        || !managed
-                        || until != null && expiry.isAfter(clock.instant());
-        long daysRemaining =
-                until == null
-                        ? -1
-                        : java.time.temporal.ChronoUnit.DAYS.between(
-                                LocalDate.now(clock), expiry.atZone(clock.getZone()).toLocalDate());
-        boolean expiringSoon =
-                managed
-                        && until != null
-                        && expiry.isAfter(clock.instant())
-                        && daysRemaining >= 0
-                        && daysRemaining <= 10;
-        return Map.of(
-                "expiringSoon",
-                expiringSoon,
-                "daysRemaining",
-                daysRemaining,
-                "expirationDate",
-                until == null ? "" : expiry.atZone(clock.getZone()).toLocalDate().toString(),
-                "active",
-                active,
-                "managed",
-                managed,
-                "expiresAt",
-                until == null ? "" : until.toString());
+        if (serviceStateFile.isBlank() || "SUPER".equals(user.get("rol")))
+            return Map.of("active", true, "managed", false, "expiresAt", "", "expiringSoon", false);
+        return InstanceTerms.status(serviceStateFile, clock);
     }
 
     /**
@@ -368,8 +330,13 @@ public class AccessSecurityService {
     /** Autoriza solo el navegador de alta; otro equipo necesita su propia aprobación. */
     public boolean allowCreatedUser(
             long userId, HttpServletRequest request, HttpServletResponse response) {
-        var manager = owner();
-        var user = locked(number(manager, "comercio_id"), userId);
+        var actor = identity.user();
+        if (UserRoles.administrator(actor.get("rol"))) {
+            actor = owner();
+        } else {
+            identity.require("usuarios");
+        }
+        var user = locked(number(actor, "comercio_id"), userId);
         if (UserRoles.administrator(user.get("rol"))) return false;
         String ip = text(request.getRemoteAddr(), 64);
         String agent = text(request.getHeader("User-Agent"), 255);
@@ -387,7 +354,7 @@ public class AccessSecurityService {
                 agent,
                 now(),
                 Timestamp.from(clock.instant().plusSeconds(90L * 86400)),
-                number(manager, "id"),
+                number(actor, "id"),
                 now());
         cookie(request, response, token, userId);
         event(user, "NAVEGADOR_AUTORIZADO_ALTA", request);

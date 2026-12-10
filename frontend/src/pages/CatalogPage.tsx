@@ -5,6 +5,7 @@ import { AddApparelSizesDialog } from '../components/AddApparelSizesDialog'
 import { CatalogArticleEntry } from '../components/CatalogArticleEntry'
 import { apparelFields } from '../lib/apparelFields'
 import { DeleteRecordButton } from '../components/DeleteRecordButton'
+import { ActivateArticleButton } from '../components/ActivateArticleButton'
 // Permite buscar artículos, editar sus datos y organizar el catálogo por rubro.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { CategoryPricePanel } from '../components/CategoryPricePanel'
@@ -29,9 +30,16 @@ export function ArticleList({
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('Todos los rubros')
   const [showInactive, setShowInactive] = useState(false)
+  const [outOfStock, setOutOfStock] = useState(false)
   const [addingSizes, setAddingSizes] = useState(false)
   const [sizesMessage, setSizesMessage] = useState('')
+  const [activationMessage, setActivationMessage] = useState('')
   const [editing, setEditing] = useState<ApiRow | null>(null)
+  function articleActivated() {
+    setEditing(null)
+    setActivationMessage('Artículo activado. Podés encontrarlo en el listado de activos.')
+    window.dispatchEvent(new Event('alon:refresh'))
+  }
   useLayoutEffect(() => {
     destination.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' })
   }, [editing])
@@ -39,6 +47,8 @@ export function ArticleList({
   const apiRows = useApiRows(
     '/api/v1/alon/articles/grouped?inactive=' +
       showInactive +
+      '&outOfStock=' +
+      outOfStock +
       '&q=' +
       encodeURIComponent(query) +
       '&category=' +
@@ -199,11 +209,13 @@ export function ArticleList({
         />
       )}
       <div ref={destination} className="catalog-destination" />
+      {activationMessage && <p role="status">{activationMessage}</p>}
       {(canEditCosts || (editing && Array.isArray(editing.variants))) &&
         (editing && Array.isArray(editing.variants) ? (
           <GarmentEditor
             articleId={Number(editing.id)}
             canEdit={canEditCosts && !showInactive}
+            onActivated={showInactive ? articleActivated : undefined}
             onBack={() => setEditing(null)}
             onSaved={() => {
               setEditing(null)
@@ -290,10 +302,20 @@ export function ArticleList({
               Todos los rubros
             </button>
             <button
+              className={outOfStock ? 'primary-button' : 'secondary-button'}
+              type="button"
+              aria-pressed={outOfStock}
+              onClick={() => setOutOfStock((value) => !value)}
+            >
+              Solo sin stock
+            </button>
+            <button
               className="secondary-button"
               type="button"
               onClick={() => {
                 setShowInactive((value) => !value)
+                setEditing(null)
+                setActivationMessage('')
                 setQuery('')
                 setCategory('Todos los rubros')
               }}
@@ -375,6 +397,13 @@ export function ArticleList({
                               <DeleteRecordButton
                                 endpoint={`/api/v1/operations/articles/${article.id}`}
                                 name={article.name}
+                                offerDeactivation={!showInactive}
+                              />
+                            )}
+                            {showInactive && !article.grouped && (
+                              <ActivateArticleButton
+                                articleId={article.id}
+                                onActivated={articleActivated}
                               />
                             )}
                           </>
@@ -388,9 +417,11 @@ export function ArticleList({
           </table>
           {!apiRows.loading && !apiRows.error && filtered.length === 0 && (
             <div className="no-results">
-              {showInactive
-                ? 'No hay artículos desactivados.'
-                : 'No hay artículos que coincidan con la búsqueda.'}
+              {outOfStock
+                ? 'No hay artículos sin stock que coincidan con los filtros.'
+                : showInactive
+                  ? 'No hay artículos desactivados.'
+                  : 'No hay artículos que coincidan con la búsqueda.'}
             </div>
           )}
         </div>

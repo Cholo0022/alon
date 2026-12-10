@@ -52,11 +52,12 @@ public class ArticleController {
     @GetMapping("/alon/articles/grouped")
     public List<Map<String, Object>> grouped(
             @RequestParam(defaultValue = "false") boolean inactive,
+            @RequestParam(defaultValue = "false") boolean outOfStock,
             @RequestParam(defaultValue = "") String category,
             @RequestParam(defaultValue = "") String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "100") int size) {
-        return queries.grouped(inactive, category, q, page, size);
+        return queries.grouped(inactive, category, q, page, size, outOfStock);
     }
 
     @GetMapping("/alon/articles/{id}/group")

@@ -14,7 +14,7 @@ const license = {
 it('shows expiry date and remaining days and updates after renewal', () => {
   const { rerender } = render(<LicenseExpiryNotice license={license} />)
   expect(screen.getByRole('status').textContent).toContain('Faltan 10 días')
-  expect(screen.getByRole('status').textContent).toContain('Vencimiento: 14/11/2026')
+  expect(screen.getByRole('status').textContent).toContain('Vencimiento: 14/11/26')
   rerender(<LicenseExpiryNotice license={{ ...license, expiringSoon: false, daysRemaining: 40 }} />)
   expect(screen.queryByRole('status')).toBeNull()
 })

@@ -9,7 +9,10 @@ export function SecurityRequestsNotice({ onOpen }: { onOpen: () => void }) {
     /** Consulta el total de solicitudes vigentes, incluso cuando el listado tiene más de una página. */
     const load = () => {
       if (document.visibilityState === 'hidden') return
-      void apiFetch('/api/v1/auth/security/pending-count', { signal: controller.signal })
+      void apiFetch('/api/v1/auth/security/pending-count', {
+        signal: controller.signal,
+        showLoading: false,
+      })
         .then(async (response) => {
           if (response.ok) {
             const result = await response.json()

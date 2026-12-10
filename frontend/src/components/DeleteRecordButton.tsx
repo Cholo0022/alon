@@ -1,19 +1,24 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { apiFetch } from '../lib/http'
+
+const linkedArticleCode = 'ARTICLE_HAS_LINKS'
 import './article-picker.css'
 
 export function DeleteRecordButton({
   endpoint,
   name,
   onDeleted,
+  offerDeactivation = false,
 }: {
   endpoint: string
   name: string
   onDeleted?: () => void
+  offerDeactivation?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [deactivate, setDeactivate] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
@@ -29,15 +34,37 @@ export function DeleteRecordButton({
       opener?.focus()
     }
   }, [open])
-  async function remove() {
+  useEffect(() => {
+    if (deactivate && !busy) cancel.current?.focus()
+  }, [deactivate, busy])
+  async function submit() {
     if (busy) return
     setBusy(true)
     setError('')
     try {
-      const response = await apiFetch(endpoint, { method: 'DELETE' })
+      const response = deactivate
+        ? await apiFetch(endpoint + '/deactivate', { method: 'POST' })
+        : await apiFetch(endpoint, {
+            method: 'DELETE',
+            ...(offerDeactivation ? { handledErrorCode: linkedArticleCode } : {}),
+          })
       if (!response.ok) {
-        const body = (await response.json()) as { error?: string }
-        throw new Error(body.error ?? 'No se pudo eliminar el registro.')
+        const body = (await response.json()) as { error?: string; code?: string }
+        if (
+          !deactivate &&
+          offerDeactivation &&
+          response.status === 409 &&
+          body.code === linkedArticleCode
+        ) {
+          setDeactivate(true)
+          return
+        }
+        throw new Error(
+          body.error ??
+            (deactivate
+              ? 'No se pudo desactivar el artículo.'
+              : 'No se pudo eliminar el registro.'),
+        )
       }
       setOpen(false)
       onDeleted?.()
@@ -56,6 +83,7 @@ export function DeleteRecordButton({
         type="button"
         onClick={() => {
           setError('')
+          setDeactivate(false)
           setOpen(true)
         }}
       >
@@ -71,11 +99,23 @@ export function DeleteRecordButton({
             if (!busy) setOpen(false)
           }}
         >
-          <h2 id={title}>¿Estás seguro de eliminar?</h2>
-          <p>
-            Se eliminará definitivamente <strong>{name}</strong>. Esta acción no se puede deshacer.
-          </p>
-          <p>Si tiene operaciones vinculadas, se conservará el registro y se mostrará el motivo.</p>
+          <h2 id={title}>{deactivate ? '¿Desactivar artículo?' : '¿Estás seguro de eliminar?'}</h2>
+          {deactivate ? (
+            <p>
+              <strong>{name}</strong> tiene movimientos u otros registros vinculados. Si lo
+              desactivás, conservará su historial y podrás verlo en artículos desactivados.
+            </p>
+          ) : (
+            <>
+              <p>
+                Se eliminará definitivamente <strong>{name}</strong>. Esta acción no se puede
+                deshacer.
+              </p>
+              <p>
+                Si tiene operaciones vinculadas, se conservará el registro y se mostrará el motivo.
+              </p>
+            </>
+          )}
           {error && <p role="alert">{error}</p>}
           <div className="row-actions">
             <button
@@ -91,9 +131,15 @@ export function DeleteRecordButton({
               className="primary-button"
               type="button"
               disabled={busy}
-              onClick={() => void remove()}
+              onClick={() => void submit()}
             >
-              {busy ? 'Eliminando…' : 'Sí, eliminar definitivamente'}
+              {deactivate
+                ? busy
+                  ? 'Desactivando…'
+                  : 'Desactivar artículo'
+                : busy
+                  ? 'Eliminando…'
+                  : 'Sí, eliminar definitivamente'}
             </button>
           </div>
         </dialog>

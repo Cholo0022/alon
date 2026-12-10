@@ -180,6 +180,32 @@ class MySqlIntegrationTest {
     }
 
     @Test
+    void groupedOutOfStockFiltersByTotalBeforePaging() {
+        jdbc.update(
+                """
+                INSERT INTO articulos
+                    (id,comercio_id,codigo,nombre,rubro_id,unidad,costo,precio_venta,stock,
+                     tipo_producto,modelo,talle,color)
+                VALUES
+                    (2,1,'R2','Remera M',1,'UNIDAD',100,200,0,'INDUMENTARIA','Remera','M','Negro'),
+                    (3,1,'R3','Remera L',1,'UNIDAD',100,200,2,'INDUMENTARIA','Remera','L','Negro'),
+                    (4,1,'B4','Buzo M',1,'UNIDAD',100,200,0,'INDUMENTARIA','Buzo','M','Negro'),
+                    (5,1,'B5','Buzo L',1,'UNIDAD',100,200,0,'INDUMENTARIA','Buzo','L','Negro')
+                """);
+        var queries = new ArticleQueries(jdbc, identity, clock);
+        assertThat(queries.grouped(false, "Rubro", "", 0, 1, true))
+                .extracting(row -> ((Number) row.get("id")).intValue())
+                .containsExactly(1);
+        assertThat(queries.grouped(false, "Rubro", "", 1, 1, true))
+                .extracting(row -> ((Number) row.get("id")).intValue())
+                .containsExactly(4);
+        assertThat(queries.grouped(false, "Rubro", "R2", 0, 10, true)).isEmpty();
+        assertThat(queries.grouped(false, "Rubro", "B5", 0, 10, true))
+                .extracting(row -> ((Number) row.get("variant_count")).intValue())
+                .containsExactly(2);
+    }
+
+    @Test
     void purchaseVariantsStayWithinModelAndStoreAndMixedReceiptUpdatesEachStock() {
         jdbc.update("INSERT INTO comercios(id,codigo,nombre) VALUES(2,'OTHER','Otro comercio')");
         jdbc.update("INSERT INTO rubros(id,comercio_id,codigo,nombre) VALUES(2,2,'R2','Ropa')");
@@ -3251,11 +3277,13 @@ class MySqlIntegrationTest {
                 .doFilter(request, allowed, new org.springframework.mock.web.MockFilterChain());
         assertThat(allowed.getStatus()).isEqualTo(200);
         jdbc.update("UPDATE comercios SET licencia_controlada=TRUE,licencia_hasta=NULL WHERE id=1");
-        var blocked = new MockHttpServletResponse();
+        var allowedWithLegacyLicense = new MockHttpServletResponse();
         new ar.com.alon.security.PermissionFilter(auth, security)
-                .doFilter(request, blocked, new org.springframework.mock.web.MockFilterChain());
-        assertThat(blocked.getStatus()).isEqualTo(403);
-        assertThat(blocked.getContentAsString()).contains("licencia");
+                .doFilter(
+                        request,
+                        allowedWithLegacyLicense,
+                        new org.springframework.mock.web.MockFilterChain());
+        assertThat(allowedWithLegacyLicense.getStatus()).isEqualTo(200);
         jdbc.update(
                 "UPDATE usuarios SET mfa_enabled=TRUE,mfa_secret='No se debe consultar' WHERE id=1");
         var existingFactor = new MockHttpServletRequest();
